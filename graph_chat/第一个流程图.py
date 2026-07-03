@@ -5,7 +5,7 @@ from langgraph.constants import START
 from langgraph.graph import StateGraph
 from langgraph.prebuilt import tools_condition
 
-from graph_chat.assistant import create_assistant_node, part_1_tools
+from graph_chat.assistant import create_assistant_node, safe_tools
 from graph_chat.draw_png import draw_graph
 from graph_chat.state import State
 from tools.init_db import update_dates
@@ -18,7 +18,7 @@ builder = StateGraph(State)
 builder.add_node('assistant', create_assistant_node())
 
 # 添加一个名为"tools"的节点，该节点创建了一个带有回退机制的工具节点
-builder.add_node('tools', create_tool_node_with_fallback(part_1_tools))
+builder.add_node('tools', create_tool_node_with_fallback(safe_tools))
 # 定义边：这些边决定了控制流如何移动
 # 从起始点START到"assistant"节点添加一条边
 builder.add_edge(START, "assistant")
