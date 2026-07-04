@@ -3,3 +3,7 @@ data/
 output_dir/
 .github/
 .langgraph_api/
+*env
+.env
+.env.local
+.env.*

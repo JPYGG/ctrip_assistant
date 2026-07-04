@@ -1,3 +1,4 @@
+import os
 import re
 import numpy as np
 from langchain_community.embeddings import ZhipuAIEmbeddings
@@ -18,7 +19,7 @@ docs = [{"page_content": txt} for txt in re.split(r"(?=\n##)", faq_text)]
 
 embeddings_model = GoogleGenerativeAIEmbeddings(
     model="models/gemini-embedding-2",
-    google_api_key="AIzaSyDW8rG9mOQqoOyZ_XTm4jx_s9rmM9CcxAg",
+    google_api_key=os.getenv("GEMINI_API_KEY"),
 )
 
 

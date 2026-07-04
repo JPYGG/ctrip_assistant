@@ -14,43 +14,10 @@ from tools.flights_tools import fetch_user_flight_information, search_flights, u
 from tools.hotels_tools import search_hotels, book_hotel, update_hotel, cancel_hotel
 from tools.retriever_vector import lookup_policy
 from tools.trip_tools import search_trip_recommendations, book_excursion, update_excursion, cancel_excursion
+from graph_chat.llm_tavily import tavily_tool, llm, NvidiaChatOpenAI
+from graph_chat.base_data_model import ToFlightBookingAssistant, ToBookCarRental, ToHotelBookingAssistant, \
+    ToBookExcursion
 
-
-class NvidiaChatOpenAI(ChatOpenAI):
-    """专门适配 NVIDIA API 的 ChatOpenAI 子类。"""
-    def _get_request_payload(self, messages: list, *, stop: list | None = None, **kwargs) -> dict:
-        """重写请求负载构建，对 NVIDIA API 做兼容处理。"""
-        from langchain_openai.chat_models.base import (
-            _convert_message_to_dict, _convert_from_v1_to_chat_completions,
-        )
-        payload = {**self._default_params, **kwargs}
-        if self._use_responses_api(payload):
-            from langchain_openai.chat_models import _construct_responses_api_payload
-            payload = _construct_responses_api_payload(messages, payload)
-        else:
-            payload["messages"] = []
-            for idx, m in enumerate(messages):
-                if isinstance(m, AIMessage):
-                    d = _convert_message_to_dict(_convert_from_v1_to_chat_completions(m))
-                else:
-                    d = _convert_message_to_dict(m)
-
-                # 修复1: assistant + tool_calls 时 content 必须为 null
-                if d.get("role") == "assistant" and "tool_calls" in d and d.get("content") == "":
-                    d["content"] = None
-
-                # 修复2: tool 角色的 content 必须是字符串，不是 list
-                if d.get("role") == "tool" and isinstance(d.get("content"), list):
-                    text_parts = []
-                    for part in d["content"]:
-                        if isinstance(part, dict) and part.get("type") == "text":
-                            text_parts.append(part["text"])
-                        elif isinstance(part, str):
-                            text_parts.append(part)
-                    d["content"] = "".join(text_parts)
-
-                payload["messages"].append(d)
-        return payload
 
 class CtripAssistant:
 
@@ -75,7 +42,9 @@ class CtripAssistant:
             # 如果结果无效（例如，没有工具调用且内容为空或内容不符合预期格式），循环将继续执行，
             configuration = config.get('configurable', {})
             user_id = configuration.get('passenger_id', None)
-            state = {**state, 'user_info': user_id}  # 从配置中得到旅客的ID，也追加到state
+            # 只有当 user_info 还没有被设置时，才用乘客ID填充（fetch_user_info 节点会预先设置好航班信息）
+            if not state.get('user_info'):
+                state = {**state, 'user_info': user_id}
             try:
                 result = self.runnable.invoke(state)
             except Exception as e:
@@ -173,3 +142,42 @@ def create_assistant_node() -> CtripAssistant:
 
     runnable = primary_assistant_prompt | llm.bind_tools(safe_tools + sensitive_tools)
     return CtripAssistant(runnable)  # 创建一个类的实例
+
+
+# 3
+# 主助理提示模板
+primary_assistant_prompt = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "您是携程瑞士航空公司的客户服务助理。"
+            "您的主要职责是搜索航班信息和公司政策以回答客户的查询。"
+            "如果客户请求更新或取消航班、预订租车、预订酒店或获取旅行推荐，请通过调用相应的工具将任务委派给合适的专门助理。您自己无法进行这些类型的更改。"
+            "只有专门助理才有权限为用户执行这些操作。"
+            "用户并不知道有不同的专门助理存在，因此请不要提及他们；只需通过函数调用来安静地委派任务。"
+            "向客户提供详细的信息，并且在确定信息不可用之前总是复查数据库。"
+            "在搜索时，请坚持不懈。如果第一次搜索没有结果，请扩大查询范围。"
+            "如果搜索无果，请扩大搜索范围后再放弃。"
+            "\n\n当前用户的航班信息:\n<Flights>\n{user_info}\n</Fllights>"
+            "\n当前时间: {time}.",
+        ),
+        ("placeholder", "{messages}"),
+    ]
+).partial(time=datetime.now())
+
+# 定义主助理使用的工具
+primary_assistant_tools = [
+    tavily_tool,  # 全网搜索工具
+    lookup_policy,  # 查找公司政策的工具
+]
+
+# 创建可运行对象，绑定主助理提示模板和工具集，包括委派给专门助理的工具
+assistant_runnable = primary_assistant_prompt | llm.bind_tools(
+    primary_assistant_tools
+    + [
+        ToFlightBookingAssistant,  # 用于转交航班更新或取消的任务
+        ToBookCarRental,  # 用于转交租车预订的任务
+        ToHotelBookingAssistant,  # 用于转交酒店预订的任务
+        ToBookExcursion,  # 用于转交旅行推荐和其他游览预订的任务
+    ]
+)
