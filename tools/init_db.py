@@ -1,13 +1,27 @@
 import os
 import shutil
 import sqlite3
+from pathlib import Path
+
 import pandas as pd
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 # 这个数据库才是，项目测试过程中使用的
-local_file = "../travel_new.sqlite"
+local_file = PROJECT_ROOT / "travel_new.sqlite"
 
 # 创建一个备份文件，允许我们在测试的时候可以重新开始
-backup_file = "../travel2.sqlite"
+backup_file = PROJECT_ROOT / "travel2.sqlite"
+
+
+def _reset_database_file():
+    temp_file = local_file.with_suffix(local_file.suffix + ".tmp")
+    try:
+        shutil.copyfile(backup_file, temp_file)
+        os.replace(temp_file, local_file)
+    finally:
+        if temp_file.exists():
+            temp_file.unlink()
 
 
 def update_dates():
@@ -21,7 +35,7 @@ def update_dates():
         str: 更新后的数据库文件路径。
     """
     # 使用备份文件覆盖现有文件，作为重置步骤
-    shutil.copy(backup_file, local_file)  # 如果目标路径已经存在一个同名文件，shutil.copy 会覆盖该文件。
+    _reset_database_file()
 
     conn = sqlite3.connect(local_file)
     # cursor = conn.cursor()
@@ -60,7 +74,7 @@ def update_dates():
     conn.commit()
     conn.close()
 
-    return local_file
+    return str(local_file)
 
 
 if __name__ == '__main__':

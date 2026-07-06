@@ -7,7 +7,7 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 # 读取 FAQ 文本文件
 faq_text = None
-with open('../order_faq.md', encoding='utf8') as f:
+with open('./order_faq.md', encoding='utf8') as f:
     faq_text = f.read()
 # 将 FAQ 文本按标题分割成多个文档
 docs = [{"page_content": txt} for txt in re.split(r"(?=\n##)", faq_text)]

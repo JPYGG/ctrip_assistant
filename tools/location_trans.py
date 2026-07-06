@@ -1,5 +1,8 @@
 
 def transform_location(chinese_city):
+    if not chinese_city:
+        return None
+
     # 中文到英文的城市名映射表
     city_dict = {
         '北京': 'Beijing',

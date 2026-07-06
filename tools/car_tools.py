@@ -5,8 +5,9 @@ from typing import Optional, Union
 from langchain_core.tools import tool
 
 from tools.location_trans import transform_location
+from tools.db_path import TRAVEL_DB_PATH
 
-db = "../travel_new.sqlite"  # 这是数据库文件名
+db = str(TRAVEL_DB_PATH)  # 这是数据库文件名
 
 
 @tool

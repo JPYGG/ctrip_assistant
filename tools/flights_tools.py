@@ -4,8 +4,9 @@ from typing import Optional, List, Dict
 import pytz
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from tools.db_path import TRAVEL_DB_PATH
 
-db = "../travel_new.sqlite"  # 数据库文件名
+db = str(TRAVEL_DB_PATH)  # 数据库文件名
 
 
 @tool

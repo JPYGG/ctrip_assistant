@@ -5,17 +5,17 @@ from typing import Optional, Union
 from langchain_core.tools import tool
 
 from tools.location_trans import transform_location
+from tools.db_path import TRAVEL_DB_PATH
 
-db = "../travel_new.sqlite"  # 这是数据库文件名
+db = str(TRAVEL_DB_PATH)  # 这是数据库文件名
 
 
 @tool
 def search_hotels(
         location: Optional[str] = None,
-        name: Optional[str] = None
-        # price_tier: Optional[str] = None,
-        # checkin_date: Optional[Union[datetime, date]] = None,
-        # checkout_date: Optional[Union[datetime, date]] = None,
+        name: Optional[str] = None,
+        checkin_date: Optional[Union[datetime, date]] = None,
+        checkout_date: Optional[Union[datetime, date]] = None,
 ) -> list[dict]:
     """
     根据位置、名称、价格层级、入住日期和退房日期搜索酒店。
@@ -23,6 +23,8 @@ def search_hotels(
     参数:
         location (Optional[str]): 酒店的位置。默认为None。
         name (Optional[str]): 酒店的名称。默认为None。
+        checkin_date (Optional[Union[datetime, date]]): 入住日期。示例数据不会严格按日期过滤。
+        checkout_date (Optional[Union[datetime, date]]): 退房日期。示例数据不会严格按日期过滤。
 
     返回:
         list[dict]: 包含匹配搜索条件的酒店信息的字典列表。
@@ -48,9 +50,12 @@ def search_hotels(
     print('查询酒店的结果: ', results)
     conn.close()
 
-    return [
+    hotels = [
         dict(zip([column[0] for column in cursor.description], row)) for row in results
     ]
+    for hotel in hotels:
+        hotel["available"] = not bool(hotel.get("booked"))
+    return hotels
 
 
 @tool
@@ -67,15 +72,23 @@ def book_hotel(hotel_id: int) -> str:
     conn = connect(db)
     cursor = conn.cursor()
 
+    cursor.execute("SELECT booked FROM hotels WHERE id = ?", (hotel_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return f"未找到ID为 {hotel_id} 的酒店。"
+    if row[0]:
+        conn.close()
+        return f"Hotel {hotel_id} 已经被预订，无法重复预订。"
+
     cursor.execute("UPDATE hotels SET booked = 1 WHERE id = ?", (hotel_id,))
     conn.commit()
 
     if cursor.rowcount > 0:
         conn.close()
         return f"Hotel {hotel_id} 成功预定。"
-    else:
-        conn.close()
-        return f"未找到ID为 {hotel_id} 的酒店。"
+    conn.close()
+    return f"Hotel {hotel_id} 预订失败。"
 
 
 @tool
